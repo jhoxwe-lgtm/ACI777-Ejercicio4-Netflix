@@ -1,0 +1,10 @@
+control,resultado,detalle
+columnas_por_fila,0,Filas con campos desplazados en el CSV crudo
+duracion_en_rating,3,Duracion movida a la columna duration
+espacios_limpiados,89,Celdas de texto con espacios externos
+fechas_convertidas,8797,date_added en formato ISO
+fechas_no_interpretables,0,Se conserva el texto original
+tipos_invalidos,0,"Valores fuera de ('Movie', 'TV Show')"
+anios_invalidos,0,release_year no numerico
+duraciones_invalidas,0,duration sin el patron esperado
+show_id_duplicados,0,Identificadores repetidos

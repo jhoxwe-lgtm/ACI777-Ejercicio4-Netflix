@@ -4,3 +4,6 @@ __pycache__/
 .ipynb_checkpoints/
 .vscode/
 .DS_Store
+
+# Informe interno de auditoria: se queda solo en el equipo
+AUDITORIA_PROYECTO_V2.md

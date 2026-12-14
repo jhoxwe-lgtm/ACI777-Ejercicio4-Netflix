@@ -1,103 +1,172 @@
-# ACI777 · Análisis de datos de Netflix
+# ACI777 · Análisis del catálogo de Netflix
 
-Aplicación desarrollada en Python para analizar el catálogo de **Netflix Movies and TV Shows** mediante clasificación supervisada y agrupamiento no supervisado.
+Análisis de datos del catálogo de **Netflix Movies and TV Shows** con Python: clasificación supervisada (película o serie) y agrupamiento no supervisado (perfiles de películas).
 
-El proyecto fue desarrollado para la asignatura **ACI777 – Análisis de Datos**, Universidad de Las Américas.
+Proyecto de la asignatura **ACI777 – Análisis de Datos**, Universidad de Las Américas.
 
-## Objetivo de la aplicación
+**Resultado principal:** con las variables disponibles, el tipo de contenido casi no se puede predecir. El clasificador alcanza F1 ≈ 0,50, por debajo de la línea base. El proyecto lo documenta en lugar de ocultarlo.
 
-La aplicación desarrolla dos líneas de análisis sobre el catálogo:
+---
 
-- **Clasificación supervisada:** predecir si un título corresponde a una película (*Movie*) o a una serie (*TV Show*).
-- **Agrupamiento no supervisado:** identificar perfiles de películas según su año de lanzamiento, duración en minutos y cantidad de géneros.
+## Contenido
 
-El programa reúne la auditoría de datos, preparación de variables, entrenamiento y evaluación de modelos, generación de agrupamientos y visualizaciones.
+- [Inicio rápido](#inicio-rápido)
+- [Qué hace el programa](#qué-hace-el-programa)
+- [Resultados](#resultados)
+- [Dataset y limpieza](#dataset-y-limpieza)
+- [Métodos](#métodos)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Reproducibilidad](#reproducibilidad)
+- [Glosario](#glosario)
+- [Límites del análisis](#límites-del-análisis)
 
-## Dataset
+---
 
-Se utilizan los siguientes archivos:
+## Inicio rápido
 
-- `data/raw/netflix_titles.csv`: dataset original.
-- `data/processed/netflix_titles_preparado.csv`: versión preparada utilizada en el análisis.
+```bash
+git clone https://github.com/jhoxwe-lgtm/ACI777-Ejercicio4-Netflix.git
+cd ACI777-Ejercicio4-Netflix
 
-El dataset contiene **8.807 títulos y 12 columnas**:
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\Activate.ps1
 
-| Tipo de contenido | Registros |
+pip install -r requirements.txt
+python src/ejercicio4_netflix.py
+```
+
+Al terminar aparece `PROYECTO EJECUTADO CORRECTAMENTE`. El pipeline completo tarda unos 23 segundos y escribe todo en `resultados/`.
+
+También puedes ejecutar una etapa sola:
+
+```bash
+python src/clasificacion.py
+python src/kmeans.py
+```
+
+---
+
+## Qué hace el programa
+
+El programa principal ejecuta siete etapas en orden:
+
+| # | Etapa | Script | Qué produce |
+|---:|---|---|---|
+| 1 | Preparación del dato | `preparacion_datos.py` | Dataset procesado desde el archivo crudo |
+| 2 | Auditoría | `auditoria.py` | Tipos, ausentes, duplicados, rangos |
+| 3 | Variables de agrupamiento | `preparacion_agrupamiento.py` | Datos de películas y versión escalada |
+| 4 | Clasificación | `clasificacion.py` | Métricas, matrices, validación cruzada |
+| 5 | K-means | `kmeans.py` | Curva de K y grupos elegidos |
+| 6 | DBSCAN | `dbscan.py` | Configuraciones, estabilidad y grupos |
+| 7 | Visualizaciones | `visualizaciones.py` | Gráficos comparativos |
+
+Cada etapa valida sus entradas y se detiene con un mensaje claro si falta algo.
+
+---
+
+## Resultados
+
+### Clasificación (película o serie)
+
+Predictores: año de lanzamiento y cantidad de géneros. Clase positiva: `TV Show`. Partición 80/20 estratificada y validación cruzada de 5 pliegues.
+
+| Modelo | Exactitud | Bal. accuracy | Precision | Recall | F1 | ROC-AUC |
+|---|---:|---:|---:|---:|---:|---:|
+| Regresión logística | 56,36 % | 60,02 % | 38,01 % | 69,35 % | 49,11 % | 0,643 |
+| Árbol de decisión | 58,91 % | 60,80 % | 39,39 % | 65,61 % | 49,23 % | 0,654 |
+| Línea base (siempre *Movie*) | 69,62 % | 50,00 % | — | — | 0,00 | 0,500 |
+
+Validación cruzada: F1 0,5033 (± 0,0141) en regresión logística y 0,4985 (± 0,0058) en árbol.
+
+**Lectura:** el modelo encuentra cerca del 65–69 % de las series, pero genera muchos falsos positivos. La exactitud queda bajo la línea base porque la mayoría del catálogo son películas. Un modelo que siempre responde *Movie* acierta más, pero no sirve para nada.
+
+### K-means (perfiles de películas)
+
+| K | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Silueta | 0,3254 | 0,3554 | 0,3529 | 0,3548 | 0,4019 | **0,4110** | 0,4097 | 0,3976 | 0,4121 |
+
+Configuración elegida: **K=7**. Criterio: el K más pequeño con silueta a menos del 1 % del máximo.
+
+### DBSCAN (grupos por densidad)
+
+| `eps` | `min_samples` | Grupos | Ruido | Ruido % | Silueta |
+|---|---:|---:|---:|---:|---:|
+| 0,3 | 5 | 6 | 199 | 3,25 % | 0,3147 |
+| 0,4 | 10 | 3 | 204 | 3,33 % | **0,3370** |
+| 0,5 | 10 | 3 | 125 | 2,04 % | 0,3257 |
+
+Configuración elegida: **eps=0,4 y min_samples=10**. Criterio: mayor silueta con ruido menor o igual al 10 %.
+
+Las tres configuraciones coinciden casi por completo (ARI entre 0,978 y 0,987). El acuerdo entre K-means y DBSCAN es ARI = 0,579: describen estructuras distintas.
+
+---
+
+## Dataset y limpieza
+
+| Archivo | Contenido |
+|---|---|
+| `data/raw/netflix_titles.csv` | Archivo original, sin cambios |
+| `data/processed/netflix_titles_preparado.csv` | Archivo de trabajo, generado por el script |
+
+El catálogo tiene **8.807 títulos y 12 columnas**:
+
+| Tipo | Títulos | Porcentaje |
+|---|---:|---:|
+| Películas | 6.131 | 69,62 % |
+| Series | 2.676 | 30,38 % |
+
+### Qué hace `preparacion_datos.py`
+
+| Paso | Resultado |
 |---|---:|
-| Películas (*Movie*) | 6.131 |
-| Series (*TV Show*) | 2.676 |
-| **Total** | **8.807** |
+| Filas con la duración en la columna `rating` (corregidas) | 3 |
+| Celdas de texto con espacios externos limpiados | 89 |
+| Fechas convertidas a formato ISO | 8.797 |
+| Tipos de contenido inválidos | 0 |
+| Años no numéricos | 0 |
+| Duraciones con formato inesperado | 0 |
+| `show_id` duplicados | 0 |
 
-La auditoría registra los tipos de datos, valores ausentes, duplicados, distribución de clases y posibles valores atípicos. Los posibles atípicos se identifican para su revisión y no se eliminan automáticamente.
+Las 3 filas corregidas son las de Louis C.K. En el archivo original el valor `74 min` está en la columna `rating` y `duration` queda vacío. El script mueve el valor a su columna. El detalle está en `resultados/auditoria/correcciones_aplicadas.csv`.
 
-## Técnicas implementadas
+El archivo procesado se escribe en UTF-8 **sin BOM**. Antes se editaba a mano; ahora se reconstruye desde el original.
 
-### 1. Clasificación supervisada
+Los valores fuera de rango se buscan con límites de dominio: año entre 1900 y el año actual, duración entre 1 y 600 minutos. Se detectaron 0 casos. El método IQR se informa solo para la duración, porque en el año y en la cantidad de géneros marcaría valores válidos.
 
-Se entrenan y comparan dos modelos:
+---
 
-- Regresión logística.
-- Árbol de decisión.
+## Métodos
 
-**Variable objetivo:** `type`  
-**Clase positiva:** `TV Show`
+### Clasificación supervisada
 
-**Predictores:**
+- **Modelos:** regresión logística con `StandardScaler` en un `Pipeline`, y árbol de decisión con profundidad 5.
+- **Predictores:** `release_year` y `num_genres`.
+- **Ajuste de clases:** `class_weight="balanced"`. Sin este ajuste la probabilidad nunca cruza el umbral 0,5 y el modelo siempre responde *Movie*.
+- **Variable excluida:** `duration`. Su formato (`90 min` frente a `2 Seasons`) revela el tipo.
 
-- `release_year`: año de lanzamiento.
-- `num_genres`: cantidad de géneros registrados.
-- `has_director`: indicador de disponibilidad de director.
+**Por qué no se usa `director`:** la variable `has_director` (hay director: sí o no) alcanza F1 0,9213 por sí sola. Pero no describe el contenido: describe si el campo está vacío. Y los vacíos siguen un patrón.
 
-Se utiliza una partición estratificada de **80 % para entrenamiento y 20 % para prueba**, con `random_state=42`.
+| `has_director` | Movie | TV Show |
+|---|---:|---:|
+| 0 (sin director) | 7,14 % | 92,86 % |
+| 1 (con director) | 96,27 % | 3,73 % |
 
-La regresión logística se implementa mediante un `Pipeline` con `StandardScaler`, de manera que el escalador se ajusta con los datos de entrenamiento. El árbol de decisión utiliza una profundidad máxima de 5.
+El campo falta en 2.634 títulos y el 92,9 % de ellos son series. Usarlo sería una fuga de información: el modelo aprendería a detectar campos vacíos, no tipos de contenido. El programa lo analiza aparte como diagnóstico.
 
-La variable `duration` se excluye de los predictores porque su formato distingue casi directamente películas y series, lo que produciría fuga de información.
+### K-means
 
-La evaluación considera:
+Se aplica solo a las películas, con año, duración y cantidad de géneros escalados. La silueta se calcula sobre una muestra reproducible de 2.000 registros y la inercia con todos.
 
-- Accuracy (exactitud).
-- Precision (precisión).
-- Recall (exhaustividad).
-- F1.
-- Matrices de confusión.
+Los grupos se separan sobre todo por cantidad de géneros y por duración. Con K=7, dos grupos son pequeños (197 y 421 películas) y su interpretación es débil.
 
-**Resultados obtenidos en el conjunto de prueba:**
+### DBSCAN
 
-| Modelo | Accuracy | Precision | Recall | F1 |
-|---|---:|---:|---:|---:|
-| Regresión logística | 95,63 % | 93,05 % | 92,52 % | 92,78 % |
-| Árbol de decisión | 95,57 % | 93,03 % | 92,34 % | 92,68 % |
+Trabaja con la misma matriz escalada. El script genera además el gráfico de **distancia al décimo vecino**, que es el método estándar para escoger `eps`. Los percentiles son p90 = 0,31, p95 = 0,41, p98 = 0,72 y p99 = 1,03, así que los valores probados cubren el rango razonable.
 
-Los resultados son muy similares. La regresión logística presenta métricas ligeramente superiores en esta partición.
+Los puntos de ruido no pertenecen a una región densa. No son errores.
 
-### 2. Agrupamiento con K-means
-
-K-means se aplica exclusivamente a las **6.131 películas**, utilizando tres variables:
-
-- `release_year`.
-- `duration_minutes`.
-- `num_genres`.
-
-Las variables se escalan mediante `StandardScaler`. Se comparan cinco valores de K: **3, 4, 5, 6 y 7**, considerando la inercia, el coeficiente de silueta y la interpretación de los perfiles.
-
-La configuración utilizada en la comparación final es **K=7**, que obtuvo una silueta aproximada de **0,4110**. Este coeficiente se calculó sobre una muestra reproducible de hasta 2.000 registros; la inercia se calculó con todos los registros.
-
-### 3. Agrupamiento con DBSCAN
-
-Se comparan tres configuraciones:
-
-| `eps` | `min_samples` |
-|---:|---:|
-| 0,3 | 5 |
-| 0,4 | 10 |
-| 0,5 | 10 |
-
-Se analizan la cantidad de grupos, el tamaño de cada grupo, la cobertura y las observaciones etiquetadas como ruido. También se identifican puntos núcleo y frontera.
-
-La configuración utilizada en la comparación final es **eps=0,5 y min_samples=10**. Identificó tres grupos y 125 películas como ruido (2,04 % del conjunto analizado).
-
-Los puntos de ruido representan observaciones que no pertenecen a una región suficientemente densa según los parámetros seleccionados; no se consideran automáticamente errores o registros incorrectos.
+---
 
 ## Estructura del proyecto
 
@@ -113,13 +182,15 @@ ACI777-Ejercicio4-Netflix/
 │       └── peliculas_agrupamiento_escalado.csv
 │
 ├── src/
-│   ├── auditoria.py
-│   ├── preparacion_agrupamiento.py
-│   ├── clasificacion.py
-│   ├── kmeans.py
-│   ├── dbscan.py
-│   ├── visualizaciones.py
-│   └── ejercicio4_netflix.py
+│   ├── config.py                   # rutas, variables, semillas, parámetros
+│   ├── preparacion_datos.py        # crudo -> procesado, con validaciones
+│   ├── auditoria.py                # revisión del dataset
+│   ├── preparacion_agrupamiento.py # variables y escalamiento
+│   ├── clasificacion.py            # modelos supervisados
+│   ├── kmeans.py                   # agrupamiento por centroides
+│   ├── dbscan.py                   # agrupamiento por densidad
+│   ├── visualizaciones.py          # gráficos comparativos
+│   └── ejercicio4_netflix.py       # programa principal
 │
 ├── resultados/
 │   ├── auditoria/
@@ -134,97 +205,66 @@ ACI777-Ejercicio4-Netflix/
 └── README.md
 ```
 
-## Tecnologías utilizadas
+Todos los parámetros comunes viven en `src/config.py`. Un cambio se hace en un solo archivo.
 
-- Python
-- Pandas
-- NumPy
-- Matplotlib
-- Scikit-learn
-- Git y GitHub
-- GitHub Codespaces
-- ChatGPT
-  
-## Instalación
+### Tecnologías
 
-Clonar el repositorio:
-
-```bash
-git clone https://github.com/jhoxwe-lgtm/ACI777-Ejercicio4-Netflix.git
-cd ACI777-Ejercicio4-Netflix
-```
-
-Crear un entorno virtual:
-
-```bash
-python -m venv .venv
-```
-
-Activarlo en Linux o GitHub Codespaces:
-
-```bash
-source .venv/bin/activate
-```
-
-En Windows PowerShell:
-
-```powershell
-.venv\Scripts\Activate.ps1
-```
-
-Instalar las dependencias:
-
-```bash
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-## Ejecución
-
-Desde la raíz del repositorio, ejecutar:
-
-```bash
-python src/ejercicio4_netflix.py
-```
-
-El programa ejecuta automáticamente las siguientes etapas:
-
-1. Auditoría del dataset.
-2. Preparación y escalamiento de variables para agrupamiento.
-3. Clasificación supervisada.
-4. Comparación de configuraciones K-means.
-5. Comparación de configuraciones DBSCAN.
-6. Generación de visualizaciones comparativas.
-
-Al finalizar sin errores, se muestra el mensaje:
-
-`PROYECTO EJECUTADO CORRECTAMENTE`
-
-## Resultados generados
-
-Los archivos generados se organizan dentro de `resultados/`:
-
-| Carpeta | Contenido |
+| Herramienta | Versión |
 |---|---|
-| `auditoria/` | Tipos de datos, ausencias, duplicados, estadísticas y posibles atípicos. |
-| `agrupamiento/` | Datos originales de películas para agrupamiento, datos escalados y gráficos de distribución. |
-| `clasificacion/` | Métricas, predicciones, matrices de confusión y gráficos. |
-| `kmeans/` | Comparación de K, inercia, silueta, etiquetas, perfiles y gráficos. |
-| `dbscan/` | Configuraciones, etiquetas, perfiles, puntos de ruido y gráficos. |
-| `comparacion/` | Perfiles comparados y visualizaciones de ambos métodos. |
+| Python | 3.14 |
+| pandas | 3.1.1 |
+| NumPy | 2.5.5 |
+| Matplotlib | 3.11.2 |
+| scikit-learn | 1.9.1 |
 
-## Consideraciones del análisis
-
-- La clasificación utiliza una variable objetivo categórica existente en el dataset.
-- Los agrupamientos describen patrones descubiertos por los algoritmos; no son clases verdaderas.
-- K-means requiere definir previamente la cantidad de grupos.
-- DBSCAN depende de los parámetros de densidad `eps` y `min_samples`.
-- El escalamiento es necesario para que las variables de distinta magnitud sean comparables al calcular distancias.
-- Los resultados describen el catálogo analizado y no permiten establecer relaciones causales.
+---
 
 ## Reproducibilidad
 
-Los análisis están organizados en scripts independientes y se pueden ejecutar en conjunto desde `src/ejercicio4_netflix.py`. Las dependencias están declaradas en `requirements.txt` y los resultados se generan dentro de la carpeta `resultados/`.
+- Las versiones están fijadas en `requirements.txt`.
+- El dataset procesado se genera desde el original; no se edita a mano.
+- Particiones, modelos y muestras usan semillas fijas (`random_state=42`).
+- Dos ejecuciones seguidas producen archivos idénticos.
+- Los resultados se versionan a propósito, para revisar el informe junto con los números.
+
+Cada método deja su elección en un archivo, para poder auditarla:
+
+| Archivo | Contenido |
+|---|---|
+| `resultados/kmeans/configuracion_elegida.csv` | K elegido y criterio |
+| `resultados/dbscan/configuracion_elegida.csv` | `eps`, `min_samples` y criterio |
+| `resultados/clasificacion/validacion_cruzada.csv` | F1 y ROC-AUC por pliegue |
+| `resultados/clasificacion/comparacion_predictores.csv` | F1 de cada conjunto de variables |
+| `resultados/dbscan/estabilidad_ari.csv` | Acuerdo entre configuraciones |
+| `resultados/comparacion/ari_kmeans_dbscan.csv` | Acuerdo entre métodos |
+
+---
+
+## Glosario
+
+| Término | Significado |
+|---|---|
+| **Exactitud** | Proporción de predicciones correctas sobre el total. |
+| **Balanced accuracy** | Promedio de la exactitud de cada clase. Sirve con clases desbalanceadas. |
+| **Precision** | De los títulos marcados como serie, qué proporción era serie. |
+| **Recall** | De las series reales, qué proporción encontró el modelo. |
+| **F1** | Media armónica de precision y recall. |
+| **ROC-AUC** | Capacidad de ordenar series sobre películas sin fijar un umbral. 0,5 es azar. |
+| **Silueta** | Qué tan cerca está cada punto de su grupo comparado con el grupo vecino. Va de -1 a 1; más alto es mejor. |
+| **Inercia** | Suma de distancias al centro del grupo. Baja cuando aumentan los grupos. |
+| **ARI** | Acuerdo entre dos agrupamientos, corregido por azar. 0 es acuerdo nulo; 1, acuerdo total. |
+| **Ruido (DBSCAN)** | Punto que no pertenece a ninguna región densa. |
+| **BOM** | Marca invisible al inicio de un archivo de texto. Puede romper lectores de CSV. |
+
+---
+
+## Límites del análisis
+
+- El tipo de contenido depende de algo que estas variables no miden: el formato del contenido, no su año ni sus géneros.
+- Los grupos describen patrones encontrados por el algoritmo; no son clases verdaderas.
+- K-means necesita la cantidad de grupos de antemano.
+- DBSCAN depende de `eps` y `min_samples`. Aquí la elección está declarada y su estabilidad medida.
+- Los resultados describen este catálogo y no permiten establecer relaciones causales.
 
 ---
 

@@ -1,0 +1,3 @@
+modelo,accuracy_media,accuracy_desviacion,balanced_accuracy_media,balanced_accuracy_desviacion,f1_media,f1_desviacion,roc_auc_media,roc_auc_desviacion
+Regresion logistica,0.5725,0.0143,0.6121,0.0142,0.5033,0.0141,0.6555,0.0106
+Arbol de decision,0.6003,0.0106,0.6153,0.007,0.4985,0.0058,0.6583,0.0097

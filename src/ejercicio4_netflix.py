@@ -1,17 +1,31 @@
-from pathlib import Path
+"""Programa principal: ejecuta las etapas y muestra el resumen.
+
+Los textos del resumen se calculan con los archivos de resultados.
+No hay conclusiones escritas a mano.
+"""
+
 import subprocess
 import sys
 
-import pandas as pd
+from config import (
+    ARCHIVO_PROCESADO,
+    CLASE_POSITIVA,
+    ELECCION_DBSCAN,
+    ELECCION_KMEANS,
+    ETIQUETA,
+    RESULTADOS_AUDITORIA,
+    RESULTADOS_CLASIFICACION,
+    RESULTADOS_COMPARACION,
+    RESULTADOS_DBSCAN,
+    RESULTADOS_KMEANS,
+    ROOT,
+    cargar_configuracion_elegida,
+    leer_csv,
+)
 
-
-# --------------------------------------------------
-# CONFIGURACION GENERAL
-# --------------------------------------------------
-
-ROOT = Path(__file__).resolve().parents[1]
 
 SCRIPTS = [
+    "preparacion_datos.py",
     "auditoria.py",
     "preparacion_agrupamiento.py",
     "clasificacion.py",
@@ -20,273 +34,280 @@ SCRIPTS = [
     "visualizaciones.py"
 ]
 
-RESULTADOS = ROOT / "resultados"
+
+def ejecutar_etapas():
+    print("=" * 62)
+    print("ACI777 | EJERCICIO 4 | ANALISIS DE NETFLIX")
+    print("=" * 62)
+    print("Ejecutando las etapas del proyecto...\n")
+
+    for numero, script in enumerate(SCRIPTS, start=1):
+
+        ruta_script = ROOT / "src" / script
+
+        if not ruta_script.exists():
+            raise FileNotFoundError(f"No se encontro el script: {ruta_script}")
+
+        print(f"[{numero}/{len(SCRIPTS)}] {script} ... ", end="", flush=True)
+
+        proceso = subprocess.run(
+            [sys.executable, str(ruta_script)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace"
+        )
+
+        if proceso.returncode != 0:
+            print("ERROR")
+            print("\nEl programa se detuvo en:", script)
+
+            if proceso.stdout:
+                print("\nSalida del proceso:")
+                print(proceso.stdout)
+
+            if proceso.stderr:
+                print("\nDetalle del error:")
+                print(proceso.stderr)
+
+            raise SystemExit(proceso.returncode)
+
+        print("Correcto")
 
 
-def cargar_csv(ruta):
-    """Carga un CSV y entrega un error claro si no existe."""
-    if not ruta.exists():
-        raise FileNotFoundError(f"No se encontro el archivo: {ruta}")
-    return pd.read_csv(ruta)
+def resumen_datos():
+    dataset = leer_csv(ARCHIVO_PROCESADO)
+    validacion = leer_csv(RESULTADOS_AUDITORIA / "validacion_datos.csv")
 
+    distribucion = dataset[ETIQUETA].value_counts()
+    total = len(dataset)
 
-def imprimir_separador():
-    print("-" * 62)
+    peliculas = int(distribucion.get("Movie", 0))
+    series = int(distribucion.get(CLASE_POSITIVA, 0))
 
-
-def formato_porcentaje(valor):
-    return f"{float(valor) * 100:.2f}%"
-
-
-# --------------------------------------------------
-# 1. EJECUTAR ETAPAS SIN MOSTRAR TODO EL TEXTO INTERNO
-# --------------------------------------------------
-
-print("=" * 62)
-print("ACI777 | EJERCICIO 4 | ANALISIS DE NETFLIX")
-print("=" * 62)
-print("Ejecutando las etapas del proyecto...\n")
-
-for numero, script in enumerate(SCRIPTS, start=1):
-
-    ruta_script = ROOT / "src" / script
-
-    if not ruta_script.exists():
-        raise FileNotFoundError(f"No se encontro el script: {ruta_script}")
-
-    print(f"[{numero}/{len(SCRIPTS)}] {script} ... ", end="", flush=True)
-
-    proceso = subprocess.run(
-        [sys.executable, str(ruta_script)],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace"
-    )
-
-    if proceso.returncode != 0:
-        print("ERROR")
-        print("\nEl programa se detuvo en:", script)
-
-        if proceso.stdout:
-            print("\nSalida del proceso:")
-            print(proceso.stdout)
-
-        if proceso.stderr:
-            print("\nDetalle del error:")
-            print(proceso.stderr)
-
-        raise SystemExit(proceso.returncode)
-
-    print("Correcto")
-
-
-# --------------------------------------------------
-# 2. RESUMEN DE AUDITORIA
-# --------------------------------------------------
-
-dataset = cargar_csv(
-    ROOT / "data" / "processed" / "netflix_titles_preparado.csv"
-)
-
-distribucion = dataset["type"].value_counts()
-total = len(dataset)
-ausentes = int(dataset.isna().sum().sum())
-duplicados = int(dataset.duplicated().sum())
-
-peliculas = int(distribucion.get("Movie", 0))
-series = int(distribucion.get("TV Show", 0))
-
-print("\n")
-print("=" * 62)
-print("RESUMEN PRINCIPAL")
-print("=" * 62)
-
-print("\n1. DATOS")
-print(f"   Registros: {total:,} | Columnas: {len(dataset.columns)}")
-print(f"   Valores ausentes: {ausentes:,} | Duplicados: {duplicados}")
-print(
-    f"   Peliculas: {peliculas:,} ({peliculas / total * 100:.2f}%)"
-)
-print(
-    f"   Series: {series:,} ({series / total * 100:.2f}%)"
-)
-
-
-# --------------------------------------------------
-# 3. RESUMEN DE CLASIFICACION
-# --------------------------------------------------
-
-metricas = cargar_csv(
-    RESULTADOS / "clasificacion" / "metricas_clasificacion.csv"
-)
-
-matriz_logistica = cargar_csv(
-    RESULTADOS / "clasificacion" / "matriz_regresion_logistica.csv"
-).set_index(matriz_columna := "Unnamed: 0")
-
-matriz_arbol = cargar_csv(
-    RESULTADOS / "clasificacion" / "matriz_arbol_de_decision.csv"
-).set_index(matriz_columna)
-
-prueba = metricas[metricas["conjunto"] == "Prueba"]
-
-print("\n2. CLASIFICACION (RESULTADOS EN PRUEBA)")
-print("   Clase positiva: TV Show")
-print("   Modelo                 Accuracy  Precision  Recall     F1")
-
-for _, fila in prueba.iterrows():
+    print("\n1. DATOS")
+    print(f"   Registros: {total:,} | Columnas: {len(dataset.columns)}")
     print(
-        f"   {fila['modelo']:<22}"
-        f"{float(fila['accuracy']) * 100:>7.2f}%"
-        f"{float(fila['precision']) * 100:>10.2f}%"
-        f"{float(fila['recall']) * 100:>9.2f}%"
-        f"{float(fila['f1']) * 100:>8.2f}%"
+        f"   Valores ausentes: {int(dataset.isna().sum().sum()):,} | "
+        f"Duplicados: {int(dataset.duplicated().sum())}"
+    )
+    print(f"   Peliculas: {peliculas:,} ({peliculas / total * 100:.2f}%)")
+    print(f"   Series: {series:,} ({series / total * 100:.2f}%)")
+
+    correcciones = validacion.loc[
+        validacion["control"] == "duracion_en_rating", "resultado"
+    ]
+
+    if not correcciones.empty:
+        print(
+            "   Filas corregidas desde el crudo: "
+            f"{int(correcciones.iloc[0])}"
+        )
+
+
+def resumen_clasificacion():
+    metricas = leer_csv(
+        RESULTADOS_CLASIFICACION / "metricas_clasificacion.csv"
+    )
+    validacion = leer_csv(
+        RESULTADOS_CLASIFICACION / "validacion_cruzada.csv"
+    )
+    predictores = leer_csv(
+        RESULTADOS_CLASIFICACION / "comparacion_predictores.csv"
     )
 
+    prueba = metricas[metricas["conjunto"] == "Prueba"]
+    auc = metricas[metricas["conjunto"] == "Prueba (ROC-AUC)"]
 
-def obtener_matriz(matriz):
-    return (
-        int(matriz.loc["Real Movie", "Predicho Movie"]),
-        int(matriz.loc["Real Movie", "Predicho TV Show"]),
-        int(matriz.loc["Real TV Show", "Predicho Movie"]),
-        int(matriz.loc["Real TV Show", "Predicho TV Show"])
-    )
-
-
-tn_l, fp_l, fn_l, tp_l = obtener_matriz(matriz_logistica)
-tn_a, fp_a, fn_a, tp_a = obtener_matriz(matriz_arbol)
-
-print("   Matrices (TN / FP / FN / TP):")
-print(f"   Regresion logistica: {tn_l} / {fp_l} / {fn_l} / {tp_l}")
-print(f"   Arbol de decision:   {tn_a} / {fp_a} / {fn_a} / {tp_a}")
-print("   Mejor resultado en prueba: regresion logistica (diferencia pequena).")
-
-
-# --------------------------------------------------
-# 4. RESUMEN DE K-MEANS
-# --------------------------------------------------
-
-metricas_k = cargar_csv(
-    RESULTADOS / "kmeans" / "comparacion_kmeans.csv"
-)
-
-perfiles_k = cargar_csv(
-    RESULTADOS / "kmeans" / "perfiles_kmeans.csv"
-)
-
-mejor_k = metricas_k.loc[
-    metricas_k["silueta_aproximada"].idxmax()
-]
-
-k_elegido = int(mejor_k["k"])
-
-perfil_seleccionado = perfiles_k[
-    perfiles_k["k"] == k_elegido
-].sort_values("cluster")
-
-print("\n3. K-MEANS")
-print("   Valores probados: 3, 4, 5, 6 y 7")
-print(
-    f"   Seleccion: K={k_elegido} | "
-    f"Silueta aproximada: {float(mejor_k['silueta_aproximada']):.4f}"
-)
-print("   Perfiles (grupo: peliculas, duracion media, generos medios):")
-
-for _, fila in perfil_seleccionado.iterrows():
+    print(f"\n2. CLASIFICACION (PRUEBA, CLASE POSITIVA: {CLASE_POSITIVA})")
     print(
-        f"   Grupo {int(fila['cluster'])}: "
-        f"{int(fila['cantidad_peliculas']):,} peliculas | "
-        f"{float(fila['duracion_media']):.1f} min | "
-        f"{float(fila['generos_medios']):.2f} generos"
+        "   Predictores de contenido: release_year y num_genres."
     )
+    print("   Modelo                 Accuracy   Bal.Acc      F1  ROC-AUC")
 
+    for _, fila in prueba.iterrows():
 
-# --------------------------------------------------
-# 5. RESUMEN DE DBSCAN
-# --------------------------------------------------
+        roc = auc[auc["modelo"] == fila["modelo"]]["roc_auc"]
 
-metricas_d = cargar_csv(
-    RESULTADOS / "dbscan" / "comparacion_dbscan.csv"
-)
+        print(
+            f"   {fila['modelo']:<22}"
+            f"{float(fila['accuracy']) * 100:>8.2f}%"
+            f"{float(fila['balanced_accuracy']) * 100:>9.2f}%"
+            f"{float(fila['f1']) * 100:>7.2f}%"
+            f"{float(roc.iloc[0]):>9.3f}"
+        )
 
-perfiles_d = cargar_csv(
-    RESULTADOS / "dbscan" / "perfiles_dbscan.csv"
-)
-
-configuracion_elegida = "eps_0.5_min_10"
-
-seleccion_d = metricas_d[
-    metricas_d["configuracion"] == configuracion_elegida
-]
-
-if seleccion_d.empty:
-    raise ValueError("No se encontro la configuracion DBSCAN seleccionada.")
-
-seleccion_d = seleccion_d.iloc[0]
-
-perfil_d = perfiles_d[
-    perfiles_d["configuracion"] == configuracion_elegida
-].sort_values("grupo")
-
-etiquetas_d = cargar_csv(
-    RESULTADOS / "dbscan" / "etiquetas_dbscan.csv"
-)
-
-columna_tipos = "tipo_" + configuracion_elegida
-
-print("\n4. DBSCAN")
-print("   Configuracion seleccionada: eps=0.5 | min_samples=10")
-print(
-    f"   Grupos: {int(seleccion_d['cantidad_grupos'])} | "
-    f"Agrupadas: {int(seleccion_d['peliculas_agrupadas']):,} | "
-    f"Ruido: {int(seleccion_d['cantidad_ruido'])} "
-    f"({float(seleccion_d['porcentaje_ruido']):.2f}%)"
-)
-
-if columna_tipos in etiquetas_d.columns:
-    conteo_tipos = etiquetas_d[columna_tipos].value_counts()
+    linea_base = leer_csv(
+        RESULTADOS_CLASIFICACION / "linea_base.csv"
+    ).iloc[0]
 
     print(
-        "   Puntos: "
-        f"{int(conteo_tipos.get('Nucleo', 0)):,} nucleos | "
-        f"{int(conteo_tipos.get('Frontera', 0)):,} frontera | "
-        f"{int(conteo_tipos.get('Ruido', 0)):,} ruido"
+        "   Referencia: predecir siempre la clase mayoritaria da "
+        f"{float(linea_base['exactitud_linea_base']) * 100:.2f}% "
+        "de exactitud."
     )
+    print("   Validacion cruzada de 5 pliegues:")
 
-for _, fila in perfil_d.iterrows():
-    if int(fila["grupo"]) == -1:
-        nombre = "Ruido"
-    else:
-        nombre = f"Grupo {int(fila['grupo'])}"
+    for _, fila in validacion.iterrows():
+        print(
+            f"   - {fila['modelo']}: "
+            f"F1 {fila['f1_media']:.4f} (+/- {fila['f1_desviacion']:.4f}) | "
+            f"ROC-AUC {fila['roc_auc_media']:.4f}"
+        )
+
+    print("   F1 segun el conjunto de predictores:")
+    for _, fila in predictores.iterrows():
+        print(
+            f"   - {fila['predictores']}: F1 {fila['f1_media']:.4f} | "
+            f"ROC-AUC {fila['roc_auc_media']:.4f}"
+        )
+
+    director = predictores[
+        predictores["predictores"] == "Solo has_director"
+    ]
+
+    if not director.empty:
+        print(
+            "   has_director alcanza "
+            f"F1 {float(director['f1_media'].iloc[0]):.4f}: "
+            "mide si el campo director esta vacio, "
+            "no el tipo de contenido."
+        )
+
+
+
+def resumen_kmeans():
+    metricas = leer_csv(RESULTADOS_KMEANS / "comparacion_kmeans.csv")
+    seleccion = cargar_configuracion_elegida(ELECCION_KMEANS)
+    perfiles = leer_csv(RESULTADOS_KMEANS / "perfiles_kmeans.csv")
+
+    k_elegido = int(seleccion["k"])
+
+    print("\n3. K-MEANS")
+    print(
+        "   Valores probados: "
+        + ", ".join(str(int(k)) for k in metricas["k"])
+    )
+    print(
+        f"   Seleccion: K={k_elegido} | "
+        f"Silueta {float(seleccion['silueta_aproximada']):.4f} | "
+        f"Maximo {float(seleccion['silueta_maxima']):.4f}"
+    )
+    print(f"   Criterio: {seleccion['criterio']}")
+    print("   Perfiles (grupo: peliculas, duracion media, generos medios):")
+
+    tabla = perfiles[perfiles["k"] == k_elegido].sort_values("cluster")
+
+    for _, fila in tabla.iterrows():
+        print(
+            f"   Grupo {int(fila['cluster'])}: "
+            f"{int(fila['cantidad_peliculas']):,} peliculas | "
+            f"{float(fila['duracion_media']):.1f} min | "
+            f"{float(fila['generos_medios']):.2f} generos"
+        )
+
+
+def resumen_dbscan():
+    metricas = leer_csv(RESULTADOS_DBSCAN / "comparacion_dbscan.csv")
+    seleccion = cargar_configuracion_elegida(ELECCION_DBSCAN)
+    estabilidad = leer_csv(
+        RESULTADOS_DBSCAN / "estabilidad_ari.csv", index_col=0
+    )
+    perfiles = leer_csv(RESULTADOS_DBSCAN / "perfiles_dbscan.csv")
+
+    nombre = seleccion["configuracion"]
+
+    print("\n4. DBSCAN")
+    print(
+        f"   Configuracion elegida: eps={float(seleccion['eps'])} | "
+        f"min_samples={int(seleccion['min_samples'])}"
+    )
+    print(f"   Criterio: {seleccion['criterio']}")
+    print("\n   Comparacion de configuraciones:")
+    print("   Configuracion        Grupos   Ruido %   Silueta")
+
+    for _, fila in metricas.iterrows():
+        print(
+            f"   {fila['configuracion']:<20}"
+            f"{int(fila['cantidad_grupos']):>7}"
+            f"{float(fila['porcentaje_ruido']):>10.2f}"
+            f"{float(fila['silueta']):>10.4f}"
+        )
+
+    print("\n   Estabilidad entre configuraciones (ARI):")
+    print("   " + estabilidad.round(3).to_string().replace("\n", "\n   "))
+
+    elegida = metricas[metricas["configuracion"] == nombre].iloc[0]
 
     print(
-        f"   {nombre}: {int(fila['cantidad_peliculas']):,} peliculas | "
-        f"{float(fila['duracion_media']):.1f} min promedio"
+        f"\n   Resultado: {int(elegida['cantidad_grupos'])} grupos | "
+        f"{int(elegida['cantidad_ruido'])} peliculas como ruido "
+        f"({float(elegida['porcentaje_ruido']):.2f}%)"
     )
 
+    tabla = perfiles[perfiles["configuracion"] == nombre]
 
-# --------------------------------------------------
-# 6. VISUALIZACIONES Y CIERRE
-# --------------------------------------------------
+    for _, fila in tabla.sort_values("grupo").iterrows():
+        etiqueta = (
+            "Ruido" if int(fila["grupo"]) == -1
+            else f"Grupo {int(fila['grupo'])}"
+        )
+        print(
+            f"   {etiqueta}: {int(fila['cantidad_peliculas']):,} peliculas | "
+            f"{float(fila['duracion_media']):.1f} min promedio"
+        )
 
-print("\n5. GRAFICOS GENERADOS")
-graficos = [
-    "comparacion_agrupamientos.png",
-    "perfiles_comparativos.png",
-    "tamanos_grupos.png",
-    "tipos_puntos_dbscan.png"
-]
 
-for grafico in graficos:
-    ruta = RESULTADOS / "comparacion" / grafico
-    if ruta.exists():
-        print(f"   - {grafico}")
+def resumen_comparacion():
+    concordancia = leer_csv(
+        RESULTADOS_COMPARACION / "ari_kmeans_dbscan.csv"
+    ).iloc[0]
 
-print("\n")
-print("=" * 62)
-print("PROYECTO EJECUTADO CORRECTAMENTE")
-print("=" * 62)
-print("Los resultados completos siguen guardados en la carpeta resultados/.")
-print("Esta vista muestra solo los indicadores principales.")
+    print("\n5. COMPARACION ENTRE METODOS")
+    print(
+        "   ARI entre K-means y DBSCAN: "
+        f"{float(concordancia['ari_kmeans_dbscan']):.3f}"
+    )
+    print(
+        "   Un valor bajo indica que los metodos describen "
+        "estructuras distintas."
+    )
+
+    print("\n6. GRAFICOS GENERADOS")
+
+    for grafico in [
+        "comparacion_agrupamientos.png",
+        "perfiles_comparativos.png",
+        "tamanos_grupos.png",
+        "tipos_puntos_dbscan.png"
+    ]:
+        ruta = RESULTADOS_COMPARACION / grafico
+        if ruta.exists():
+            print(f"   - {grafico}")
+
+
+def main():
+    ejecutar_etapas()
+
+    print("\n")
+    print("=" * 62)
+    print("RESUMEN PRINCIPAL")
+    print("=" * 62)
+
+    resumen_datos()
+    resumen_clasificacion()
+    resumen_kmeans()
+    resumen_dbscan()
+    resumen_comparacion()
+
+    print("\n")
+    print("=" * 62)
+    print("PROYECTO EJECUTADO CORRECTAMENTE")
+    print("=" * 62)
+    print("Los resultados completos siguen guardados en la carpeta resultados/.")
+    print("Esta vista muestra solo los indicadores principales.")
+
+
+if __name__ == "__main__":
+    main()

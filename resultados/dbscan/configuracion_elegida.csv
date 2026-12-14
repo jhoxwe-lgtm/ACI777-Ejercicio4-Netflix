@@ -1,0 +1,2 @@
+eps,min_samples,configuracion,silueta,porcentaje_ruido,criterio
+0.4,10,eps_0.4_min_10,0.337,3.33,Mayor silueta entre las configuraciones con ruido menor o igual a 10 %

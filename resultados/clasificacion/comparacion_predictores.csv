@@ -1,0 +1,5 @@
+predictores,f1_media,f1_desviacion,roc_auc_media
+Solo has_director,0.9213,0.0095,0.9417
+Solo release_year,0.489,0.0051,0.6452
+Solo num_genres,0.4122,0.0085,0.5502
+Contenido completo,0.5033,0.0141,0.6555
