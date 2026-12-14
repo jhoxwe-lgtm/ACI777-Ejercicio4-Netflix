@@ -80,6 +80,10 @@ Validación cruzada: F1 0,5033 (± 0,0141) en regresión logística y 0,4985 (±
 
 **Lectura:** el modelo encuentra cerca del 65–69 % de las series, pero genera muchos falsos positivos. La exactitud queda bajo la línea base porque la mayoría del catálogo son películas. Un modelo que siempre responde *Movie* acierta más, pero no sirve para nada.
 
+![Matrices de confusión de los dos modelos](resultados/clasificacion/matrices_confusion.png)
+
+*Matrices de confusión en el conjunto de prueba. La fila es el tipo real y la columna, el tipo predicho.*
+
 ### K-means (perfiles de películas)
 
 | K | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
@@ -87,6 +91,10 @@ Validación cruzada: F1 0,5033 (± 0,0141) en regresión logística y 0,4985 (±
 | Silueta | 0,3254 | 0,3554 | 0,3529 | 0,3548 | 0,4019 | **0,4110** | 0,4097 | 0,3976 | 0,4121 |
 
 Configuración elegida: **K=7**. Criterio: el K más pequeño con silueta a menos del 1 % del máximo.
+
+![Curva de silueta de K-means](resultados/kmeans/grafico_silueta.png)
+
+*Silueta de K=2 a K=10. La línea gris es el umbral del 1 % bajo el máximo y la línea roja marca el K elegido.*
 
 ### DBSCAN (grupos por densidad)
 
@@ -99,6 +107,10 @@ Configuración elegida: **K=7**. Criterio: el K más pequeño con silueta a meno
 Configuración elegida: **eps=0,4 y min_samples=10**. Criterio: mayor silueta con ruido menor o igual al 10 %.
 
 Las tres configuraciones coinciden casi por completo (ARI entre 0,978 y 0,987). El acuerdo entre K-means y DBSCAN es ARI = 0,579: describen estructuras distintas.
+
+![Agrupamientos de K-means y DBSCAN](resultados/comparacion/comparacion_agrupamientos.png)
+
+*Cada punto es una película, ubicada por año y duración. A la izquierda, los 7 grupos de K-means; a la derecha, los 3 grupos y el ruido de DBSCAN.*
 
 ---
 
@@ -163,6 +175,10 @@ Los grupos se separan sobre todo por cantidad de géneros y por duración. Con K
 ### DBSCAN
 
 Trabaja con la misma matriz escalada. El script genera además el gráfico de **distancia al décimo vecino**, que es el método estándar para escoger `eps`. Los percentiles son p90 = 0,31, p95 = 0,41, p98 = 0,72 y p99 = 1,03, así que los valores probados cubren el rango razonable.
+
+![Distancia al décimo vecino](resultados/dbscan/grafico_distancia_vecinos.png)
+
+*Distancia al décimo vecino ordenada. Las líneas rojas punteadas son los `eps` probados y el salto de la curva marca la zona de densidad baja.*
 
 Los puntos de ruido no pertenecen a una región densa. No son errores.
 
